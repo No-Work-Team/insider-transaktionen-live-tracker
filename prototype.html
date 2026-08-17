@@ -1,0 +1,502 @@
+<div id="insiderTracker" class="insider-tracker">
+  <section class="tracker-status" aria-label="Datenstatus">
+    <div class="viz-row">
+      <span class="viz-badge"><i data-lucide="database" aria-hidden="true"></i> BaFin-Quelle einbezogen</span>
+      <span class="text-small text-muted">DAX: BaFin Live-Snapshot 20.07.2026 · S&amp;P 500: Demo</span>
+    </div>
+    <button type="button" class="btn btn-ghost" id="tracker-live-plan"><i data-lucide="refresh-cw" aria-hidden="true"></i> Automatische Aktualisierung</button>
+  </section>
+
+  <section class="viz-controls" aria-label="Tracker filtern">
+    <label class="form-label">Index
+      <select class="form-select" id="tracker-index">
+        <option value="all">S&amp;P 500 + DAX</option>
+        <option value="SP500">S&amp;P 500</option>
+        <option value="DAX">DAX</option>
+      </select>
+    </label>
+    <label class="form-label">Transaktion
+      <select class="form-select" id="tracker-type">
+        <option value="all">Alle</option>
+        <option value="buy">Nur Käufe</option>
+        <option value="sell">Nur Verkäufe</option>
+      </select>
+    </label>
+    <label class="form-label">Zeitraum
+      <select class="form-select" id="tracker-window">
+        <option value="7">7 Tage</option>
+        <option value="30" selected>30 Tage</option>
+        <option value="90">90 Tage</option>
+      </select>
+    </label>
+    <label class="form-label">Volumen-Alert ab
+      <select class="form-select" id="tracker-threshold">
+        <option value="250000">250.000 €</option>
+        <option value="500000" selected>500.000 €</option>
+        <option value="1000000">1 Mio. €</option>
+      </select>
+    </label>
+  </section>
+
+  <div class="viz-grid tracker-kpis" aria-label="Zusammenfassung">
+    <div class="card viz-stat">
+      <span class="text-muted">Kaufvolumen</span>
+      <span class="viz-stat-value" id="tracker-buy-volume">–</span>
+      <span class="text-small" id="tracker-buy-context">–</span>
+    </div>
+    <div class="card viz-stat">
+      <span class="text-muted">Ungewöhnliche Käufe</span>
+      <span class="viz-stat-value" id="tracker-alert-count">–</span>
+      <span class="text-small" id="tracker-alert-context">–</span>
+    </div>
+    <div class="card viz-stat">
+      <span class="text-muted">Kauf-/Verkaufsquote</span>
+      <span class="viz-stat-value" id="tracker-ratio">–</span>
+      <span class="text-small">nach gemeldetem Volumen</span>
+    </div>
+  </div>
+
+  <section class="tracker-chart-section" aria-labelledby="tracker-chart-title">
+    <div class="tracker-section-head">
+      <div>
+        <h2 id="tracker-chart-title">Netto-Insidervolumen</h2>
+        <p class="text-small text-muted">Käufe abzüglich Verkäufe · in Mio. €, auf Tagesbasis</p>
+      </div>
+      <div class="viz-legend" aria-label="Legende">
+        <span><i class="legend-mark legend-sp"></i>S&amp;P 500</span>
+        <span><i class="legend-mark legend-dax"></i>DAX</span>
+      </div>
+    </div>
+    <div class="tracker-chart-wrap">
+      <svg id="tracker-chart" class="tracker-chart" role="img" aria-labelledby="tracker-chart-svg-title tracker-chart-svg-desc"></svg>
+    </div>
+    <div id="tracker-chart-fallback" class="sr-only" aria-live="polite"></div>
+  </section>
+
+  <section class="tracker-feed" aria-labelledby="tracker-feed-title">
+    <div class="tracker-section-head">
+      <div>
+        <h2 id="tracker-feed-title">Transaktionsfeed</h2>
+        <p class="text-small text-muted" id="tracker-feed-context">–</p>
+      </div>
+      <label class="form-label tracker-sort">Sortierung
+        <select class="form-select" id="tracker-sort">
+          <option value="date">Neueste zuerst</option>
+          <option value="volume">Höchstes Volumen</option>
+          <option value="alert">Volumen-Alerts zuerst</option>
+          <option value="anomaly">Stärkste Abweichung</option>
+        </select>
+      </label>
+    </div>
+    <div class="tracker-table" role="table" aria-label="Gemeldete Insider-Transaktionen">
+      <div class="tracker-row tracker-row-head" role="row">
+        <span role="columnheader">Unternehmen</span>
+        <span role="columnheader">Insider / Rolle</span>
+        <span role="columnheader">Art</span>
+        <span role="columnheader">Volumen</span>
+        <span role="columnheader">Alert</span>
+        <span role="columnheader">Datum</span>
+      </div>
+      <div id="tracker-rows"></div>
+    </div>
+    <div class="card tracker-selection" id="tracker-selection" hidden aria-live="polite"></div>
+  </section>
+
+  <p class="text-small text-muted tracker-method">Volumen-Alert, wenn ein gemeldeter Kauf den gewählten Mindestbetrag erreicht. „Stärkste Abweichung“ vergleicht das Volumen mit dem Median gleichartiger Transaktionen desselben Unternehmens innerhalb der verfügbaren 90 Tage. Zuteilungen, Optionsausübungen, Geschäfte der Kategorie „Sonstiges“ und reine Steuerverkäufe werden nicht als Kauf gewertet.</p>
+</div>
+
+<style>
+  #insiderTracker {
+    color: var(--foreground);
+    display: grid;
+    gap: 18px;
+    width: 100%;
+  }
+  #insiderTracker .tracker-status,
+  #insiderTracker .tracker-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  #insiderTracker .tracker-status {
+    padding-bottom: 2px;
+  }
+  #insiderTracker .tracker-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #insiderTracker .viz-stat {
+    display: grid;
+    gap: 4px;
+  }
+  #insiderTracker .tracker-chart-section,
+  #insiderTracker .tracker-feed {
+    display: grid;
+    gap: 12px;
+  }
+  #insiderTracker h2,
+  #insiderTracker p {
+    margin: 0;
+  }
+  #insiderTracker .tracker-chart-wrap {
+    position: relative;
+    min-height: 250px;
+  }
+  #insiderTracker .tracker-chart {
+    width: 100%;
+    height: 250px;
+    display: block;
+    color: var(--muted-foreground);
+  }
+  #insiderTracker .tracker-chart .axis,
+  #insiderTracker .tracker-chart .grid-line {
+    stroke: var(--border);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+  }
+  #insiderTracker .tracker-chart .grid-line {
+    opacity: 0.7;
+  }
+  #insiderTracker .tracker-chart text {
+    fill: var(--muted-foreground);
+    font: inherit;
+  }
+  #insiderTracker .tracker-chart .bar-sp {
+    fill: var(--viz-series-1);
+  }
+  #insiderTracker .tracker-chart .bar-dax {
+    fill: var(--viz-series-2);
+  }
+  #insiderTracker .tracker-chart .bar-negative {
+    opacity: 0.48;
+  }
+  #insiderTracker .viz-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  #insiderTracker .legend-mark {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    display: inline-block;
+  }
+  #insiderTracker .legend-sp { background: var(--viz-series-1); }
+  #insiderTracker .legend-dax { background: var(--viz-series-2); }
+  #insiderTracker .tracker-sort {
+    min-width: 170px;
+  }
+  #insiderTracker .tracker-table {
+    border-top: 1px solid var(--border);
+  }
+  #insiderTracker .tracker-row {
+    display: grid;
+    grid-template-columns: minmax(120px, 1.1fr) minmax(150px, 1.4fr) 80px minmax(105px, 0.9fr) minmax(105px, 0.9fr) 92px;
+    gap: 12px;
+    align-items: center;
+    padding: 11px 4px;
+    border-bottom: 1px solid var(--border);
+  }
+  #insiderTracker button.tracker-row {
+    width: 100%;
+    appearance: none;
+    color: var(--foreground);
+    background: transparent;
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+  }
+  #insiderTracker button.tracker-row:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  #insiderTracker .tracker-row-head {
+    color: var(--muted-foreground);
+  }
+  #insiderTracker .tracker-company,
+  #insiderTracker .tracker-person {
+    display: grid;
+    gap: 2px;
+  }
+  #insiderTracker .tracker-symbol {
+    color: var(--muted-foreground);
+  }
+  #insiderTracker .tracker-kind,
+  #insiderTracker .tracker-alert {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    width: fit-content;
+  }
+  #insiderTracker .tracker-alert {
+    color: var(--foreground);
+    font-weight: 500;
+  }
+  #insiderTracker .tracker-alert i {
+    color: var(--destructive);
+  }
+  #insiderTracker .tracker-selection {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  #insiderTracker .tracker-detail-title {
+    font-weight: 500;
+  }
+  #insiderTracker .tracker-selection[hidden] { display: none; }
+  #insiderTracker .tracker-empty {
+    padding: 22px 4px;
+    color: var(--muted-foreground);
+  }
+  #insiderTracker .tracker-method {
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
+  }
+  @media (max-width: 680px) {
+    #insiderTracker .tracker-kpis {
+      grid-template-columns: 1fr;
+    }
+    #insiderTracker .tracker-row-head {
+      display: none;
+    }
+    #insiderTracker .tracker-row {
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 12px;
+      padding: 13px 4px;
+    }
+    #insiderTracker .tracker-row > span:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+    #insiderTracker .tracker-row > span:nth-child(3) { grid-column: 1; grid-row: 3; }
+    #insiderTracker .tracker-row > span:nth-child(4) { grid-column: 2; grid-row: 1; text-align: right; }
+    #insiderTracker .tracker-row > span:nth-child(5) { grid-column: 2; grid-row: 3; justify-self: end; }
+    #insiderTracker .tracker-row > span:nth-child(6) { grid-column: 2; grid-row: 2; text-align: right; color: var(--muted-foreground); }
+  }
+</style>
+
+<script>
+(function () {
+  "use strict";
+  const root = document.getElementById("insiderTracker");
+  if (!root) return;
+
+  const asOf = new Date("2026-07-20T18:35:00Z");
+  const transactions = [
+    {id:1,index:"SP500",company:"Microsoft",symbol:"MSFT",person:"Director A.",role:"Board Member",type:"buy",date:"2026-07-20",value:1480000,currency:"USD",eur:1361600,source:"SEC Form 4 · Demo"},
+    {id:2,index:"SP500",company:"JPMorgan Chase",symbol:"JPM",person:"Officer C.",role:"Executive Officer",type:"sell",date:"2026-07-18",value:2350000,currency:"USD",eur:2162000,source:"SEC Form 4 · Demo"},
+    {id:3,index:"SP500",company:"Exxon Mobil",symbol:"XOM",person:"Director E.",role:"Board Member",type:"buy",date:"2026-07-16",value:410000,currency:"USD",eur:377200,source:"SEC Form 4 · Demo"},
+    {id:4,index:"SP500",company:"Amazon",symbol:"AMZN",person:"Officer G.",role:"Senior VP",type:"buy",date:"2026-07-14",value:975000,currency:"USD",eur:897000,source:"SEC Form 4 · Demo"},
+    {id:5,index:"SP500",company:"Alphabet",symbol:"GOOGL",person:"Director I.",role:"Board Member",type:"sell",date:"2026-07-10",value:1860000,currency:"USD",eur:1711200,source:"SEC Form 4 · Demo"},
+    {id:6,index:"SP500",company:"Apple",symbol:"AAPL",person:"Officer K.",role:"Executive Officer",type:"buy",date:"2026-07-07",value:640000,currency:"USD",eur:588800,source:"SEC Form 4 · Demo"},
+    {id:7,index:"SP500",company:"Bank of America",symbol:"BAC",person:"Director N.",role:"Board Member",type:"buy",date:"2026-06-29",value:290000,currency:"USD",eur:266800,source:"SEC Form 4 · Demo"},
+    {id:8,index:"SP500",company:"Caterpillar",symbol:"CAT",person:"Officer P.",role:"Executive Officer",type:"buy",date:"2026-06-24",value:2100000,currency:"USD",eur:1932000,source:"SEC Form 4 · Demo"},
+    {id:9,index:"SP500",company:"Nike",symbol:"NKE",person:"Director R.",role:"Board Member",type:"sell",date:"2026-06-18",value:520000,currency:"USD",eur:478400,source:"SEC Form 4 · Demo"},
+    {id:101,index:"DAX",company:"Bayer",symbol:"BAYN",person:"Jeffrey and Laura Ubben 2000 Trust",role:"in enger Beziehung",type:"buy",date:"2026-06-30",published:"2026-07-01",value:1194732.88,currency:"EUR",eur:1194732.88,source:"BaFin CSV · Art. 19 MAR"},
+    {id:102,index:"DAX",company:"Deutsche Telekom",symbol:"DTE",person:"Rodrigo Francisco Diehl",role:"Vorstand",type:"buy",date:"2026-06-30",published:"2026-07-01",value:24150,currency:"EUR",eur:24150,source:"BaFin CSV · Art. 19 MAR"},
+    {id:103,index:"DAX",company:"Deutsche Telekom",symbol:"DTE",person:"Rodrigo Francisco Diehl",role:"Vorstand",type:"buy",date:"2026-06-29",published:"2026-06-30",value:49280,currency:"EUR",eur:49280,source:"BaFin CSV · Art. 19 MAR"},
+    {id:104,index:"DAX",company:"Rheinmetall",symbol:"RHM",person:"Georgi Vermögensverwaltungs GmbH",role:"in enger Beziehung",type:"buy",date:"2026-06-25",published:"2026-06-25",value:47665,currency:"EUR",eur:47665,source:"BaFin CSV · Art. 19 MAR"},
+    {id:105,index:"DAX",company:"Rheinmetall",symbol:"RHM",person:"ATP Holding GmbH",role:"in enger Beziehung",type:"buy",date:"2026-06-25",published:"2026-06-25",value:3043314.50,currency:"EUR",eur:3043314.50,source:"BaFin CSV · Art. 19 MAR"},
+    {id:106,index:"DAX",company:"E.ON",symbol:"EOAN",person:"Nadia Jakobi",role:"Vorstand",type:"buy",date:"2026-06-24",published:"2026-06-25",value:79990.85,currency:"EUR",eur:79990.85,source:"BaFin CSV · Art. 19 MAR"},
+    {id:107,index:"DAX",company:"Rheinmetall",symbol:"RHM",person:"Dr. Jutta Roosen-Grillo",role:"in enger Beziehung",type:"buy",date:"2026-06-24",published:"2026-06-25",value:42804,currency:"EUR",eur:42804,source:"BaFin CSV · Art. 19 MAR"},
+    {id:108,index:"DAX",company:"GEA Group",symbol:"G1A",person:"Alexander Kocherscheidt",role:"Vorstand",type:"buy",date:"2026-06-23",published:"2026-06-23",value:117200,currency:"EUR",eur:117200,source:"BaFin CSV · Art. 19 MAR"},
+    {id:109,index:"DAX",company:"GEA Group",symbol:"G1A",person:"Dr. Nadine Sterley",role:"Vorstand",type:"buy",date:"2026-06-22",published:"2026-06-24",value:164461,currency:"EUR",eur:164461,source:"BaFin CSV · Art. 19 MAR"},
+    {id:110,index:"DAX",company:"Rheinmetall",symbol:"RHM",person:"ATP Holding GmbH",role:"in enger Beziehung",type:"buy",date:"2026-06-22",published:"2026-06-22",value:4041864.80,currency:"EUR",eur:4041864.80,source:"BaFin CSV · Art. 19 MAR"}
+  ];
+
+  const el = {
+    index: root.querySelector("#tracker-index"),
+    type: root.querySelector("#tracker-type"),
+    window: root.querySelector("#tracker-window"),
+    threshold: root.querySelector("#tracker-threshold"),
+    sort: root.querySelector("#tracker-sort"),
+    rows: root.querySelector("#tracker-rows"),
+    chart: root.querySelector("#tracker-chart"),
+    fallback: root.querySelector("#tracker-chart-fallback"),
+    buyVolume: root.querySelector("#tracker-buy-volume"),
+    buyContext: root.querySelector("#tracker-buy-context"),
+    alertCount: root.querySelector("#tracker-alert-count"),
+    alertContext: root.querySelector("#tracker-alert-context"),
+    ratio: root.querySelector("#tracker-ratio"),
+    feedContext: root.querySelector("#tracker-feed-context"),
+    selection: root.querySelector("#tracker-selection"),
+    livePlan: root.querySelector("#tracker-live-plan")
+  };
+
+  function euro(value) {
+    if (value >= 1000000) return new Intl.NumberFormat("de-DE", {style:"currency",currency:"EUR",maximumFractionDigits:1,notation:"compact"}).format(value);
+    return new Intl.NumberFormat("de-DE", {style:"currency",currency:"EUR",maximumFractionDigits:0}).format(value);
+  }
+
+  function localMoney(item) {
+    return new Intl.NumberFormat("de-DE", {style:"currency",currency:item.currency,maximumFractionDigits:0}).format(item.value);
+  }
+
+  function formatDate(date) {
+    return new Intl.DateTimeFormat("de-DE", {day:"2-digit",month:"2-digit",year:"numeric"}).format(new Date(date + "T12:00:00Z"));
+  }
+
+  function isAlert(item, threshold) {
+    return item.type === "buy" && item.eur >= threshold;
+  }
+
+  function median(values) {
+    const sorted = values.slice().sort((a,b) => a-b);
+    const middle = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[middle] : (sorted[middle-1] + sorted[middle]) / 2;
+  }
+
+  function deviationFactor(item) {
+    const start = new Date(asOf);
+    start.setUTCDate(start.getUTCDate() - 90);
+    const peers = transactions
+      .filter(peer => peer.company === item.company && peer.type === item.type && new Date(peer.date + "T12:00:00Z") >= start)
+      .map(peer => peer.eur);
+    const baseline = median(peers);
+    return baseline ? item.eur / baseline : 1;
+  }
+
+  function filtered() {
+    const days = Number(el.window.value);
+    const start = new Date(asOf);
+    start.setUTCDate(start.getUTCDate() - days);
+    const items = transactions.filter(item => {
+      const date = new Date(item.date + "T12:00:00Z");
+      const indexOk = el.index.value === "all" || item.index === el.index.value;
+      const typeOk = el.type.value === "all" || item.type === el.type.value;
+      return date >= start && indexOk && typeOk;
+    });
+    const sort = el.sort.value;
+    const threshold = Number(el.threshold.value);
+    return items.sort((a,b) => {
+      if (sort === "volume") return b.eur-a.eur;
+      if (sort === "alert") return Number(isAlert(b, threshold))-Number(isAlert(a, threshold)) || b.eur-a.eur;
+      if (sort === "anomaly") return deviationFactor(b)-deviationFactor(a) || b.eur-a.eur;
+      return b.date.localeCompare(a.date);
+    });
+  }
+
+  function renderKpis(items) {
+    const threshold = Number(el.threshold.value);
+    const buys = items.filter(item => item.type === "buy");
+    const sells = items.filter(item => item.type === "sell");
+    const buyVolume = buys.reduce((sum,item) => sum + item.eur, 0);
+    const sellVolume = sells.reduce((sum,item) => sum + item.eur, 0);
+    const alerts = items.filter(item => isAlert(item, threshold));
+    el.buyVolume.textContent = euro(buyVolume);
+    el.buyContext.textContent = buys.length + (buys.length === 1 ? " gemeldeter Kauf" : " gemeldete Käufe");
+    el.alertCount.textContent = String(alerts.length);
+    el.alertContext.textContent = alerts.length ? "davon " + alerts.filter(item => item.index === "DAX").length + " im DAX" : "keine Schwelle überschritten";
+    el.ratio.textContent = sellVolume ? (buyVolume / sellVolume).toLocaleString("de-DE", {maximumFractionDigits:1}) + "×" : "–";
+  }
+
+  function svgNode(name, attrs, textValue) {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", name);
+    Object.entries(attrs || {}).forEach(([key,value]) => node.setAttribute(key, String(value)));
+    if (textValue !== undefined) node.textContent = textValue;
+    return node;
+  }
+
+  function renderChart(items) {
+    const chart = el.chart;
+    chart.replaceChildren();
+    chart.setAttribute("viewBox", "0 0 720 250");
+    chart.appendChild(svgNode("title", {id:"tracker-chart-svg-title"}, "Netto-Insidervolumen nach Index und Tag"));
+    chart.appendChild(svgNode("desc", {id:"tracker-chart-svg-desc"}, "Positive Balken zeigen Netto-Käufe, negative Balken Netto-Verkäufe für S&P 500 und DAX."));
+    const grouped = new Map();
+    items.forEach(item => {
+      if (!grouped.has(item.date)) grouped.set(item.date, {date:item.date,SP500:0,DAX:0});
+      grouped.get(item.date)[item.index] += item.type === "buy" ? item.eur / 1000000 : -item.eur / 1000000;
+    });
+    const values = Array.from(grouped.values()).sort((a,b) => a.date.localeCompare(b.date)).slice(-12);
+    if (!values.length) {
+      chart.appendChild(svgNode("text", {x:360,y:125,"text-anchor":"middle"}, "Keine Daten für diese Filter"));
+      el.fallback.textContent = "Keine Daten für diese Filter.";
+      return;
+    }
+    const maxAbs = Math.max(1, ...values.flatMap(d => [Math.abs(d.SP500),Math.abs(d.DAX)]));
+    const plot = {x:52,y:18,w:650,h:194};
+    const zero = plot.y + plot.h / 2;
+    const scaleY = (plot.h / 2 - 12) / maxAbs;
+    [-maxAbs,0,maxAbs].forEach(value => {
+      const y = zero - value * scaleY;
+      chart.appendChild(svgNode("line", {x1:plot.x,y1:y,x2:plot.x+plot.w,y2:y,class:value === 0 ? "axis" : "grid-line"}));
+      chart.appendChild(svgNode("text", {x:plot.x-8,y:y+4,"text-anchor":"end",class:"text-small"}, value.toLocaleString("de-DE", {maximumFractionDigits:1})));
+    });
+    const groupWidth = plot.w / values.length;
+    const barWidth = Math.min(13, Math.max(5, groupWidth * 0.26));
+    values.forEach((d,i) => {
+      const cx = plot.x + groupWidth * i + groupWidth / 2;
+      [["SP500",-barWidth-1,"bar-sp"],["DAX",1,"bar-dax"]].forEach(([key,offset,className]) => {
+        const value = d[key];
+        const height = Math.abs(value * scaleY);
+        const y = value >= 0 ? zero-height : zero;
+        const rect = svgNode("rect", {x:cx+Number(offset),y:y,width:barWidth,height:Math.max(1,height),rx:2,class:className + (value < 0 ? " bar-negative" : "")});
+        rect.appendChild(svgNode("title", {}, (key === "SP500" ? "S&P 500" : "DAX") + " · " + formatDate(d.date) + ": " + value.toLocaleString("de-DE", {maximumFractionDigits:2}) + " Mio. € netto"));
+        chart.appendChild(rect);
+      });
+      if (values.length <= 8 || i % 2 === 0) chart.appendChild(svgNode("text", {x:cx,y:232,"text-anchor":"middle",class:"text-small"}, d.date.slice(8,10) + "." + d.date.slice(5,7) + "."));
+    });
+    const netSp = values.reduce((sum,d) => sum+d.SP500,0);
+    const netDax = values.reduce((sum,d) => sum+d.DAX,0);
+    el.fallback.textContent = "Netto-Volumen: S&P 500 " + netSp.toLocaleString("de-DE", {maximumFractionDigits:2}) + " Mio. Euro, DAX " + netDax.toLocaleString("de-DE", {maximumFractionDigits:2}) + " Mio. Euro.";
+  }
+
+  function renderRows(items) {
+    const threshold = Number(el.threshold.value);
+    el.rows.replaceChildren();
+    el.feedContext.textContent = items.length + (items.length === 1 ? " Transaktion" : " Transaktionen") + " im gewählten Zeitraum";
+    if (!items.length) {
+      const empty = document.createElement("div");
+      empty.className = "tracker-empty";
+      empty.textContent = "Keine Transaktionen für diese Filterkombination.";
+      el.rows.appendChild(empty);
+      return;
+    }
+    items.forEach(item => {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "tracker-row";
+      row.setAttribute("role", "row");
+      row.setAttribute("aria-label", item.company + ", " + (item.type === "buy" ? "Kauf" : "Verkauf") + ", " + localMoney(item));
+      const alert = isAlert(item, threshold);
+      row.innerHTML =
+        '<span class="tracker-company" role="cell"><span>' + item.company + '</span><span class="tracker-symbol text-small">' + item.symbol + ' · ' + (item.index === "SP500" ? "S&amp;P 500" : "DAX") + '</span></span>' +
+        '<span class="tracker-person" role="cell"><span>' + item.person + '</span><span class="text-small text-muted">' + item.role + '</span></span>' +
+        '<span role="cell"><span class="tracker-kind"><i data-lucide="' + (item.type === "buy" ? "arrow-down-left" : "arrow-up-right") + '" aria-hidden="true"></i>' + (item.type === "buy" ? "Kauf" : "Verkauf") + '</span></span>' +
+        '<span role="cell">' + localMoney(item) + '</span>' +
+        '<span role="cell" class="' + (alert ? "tracker-alert" : "") + '">' + (alert ? '<i data-lucide="bell-ring" aria-hidden="true"></i>Volumen' : '–') + '</span>' +
+        '<span role="cell">' + formatDate(item.date) + '</span>';
+      row.addEventListener("click", () => selectItem(item, alert));
+      el.rows.appendChild(row);
+    });
+    if (window.lucide) window.lucide.createIcons({attrs:{width:16,height:16}});
+  }
+
+  function selectItem(item, alert) {
+    el.selection.hidden = false;
+    el.selection.innerHTML = '<span><span class="tracker-detail-title">' + item.company + ' (' + item.symbol + ')</span> · ' + item.source + ' · ' + item.person + ' · ' + localMoney(item) + (item.currency !== "EUR" ? ' ≈ ' + euro(item.eur) : '') + ' · ' + deviationFactor(item).toLocaleString("de-DE", {maximumFractionDigits:1}) + '× Unternehmensmedian' + (item.published ? ' · veröffentlicht ' + formatDate(item.published) : '') + (alert ? ' · <span class="tracker-alert"><i data-lucide="bell-ring" aria-hidden="true"></i> Volumen-Alert</span>' : '') + '</span><button type="button" class="btn btn-ghost" id="tracker-close-detail" aria-label="Detail schließen"><i data-lucide="x" aria-hidden="true"></i> Schließen</button>';
+    el.selection.querySelector("#tracker-close-detail").addEventListener("click", () => { el.selection.hidden = true; });
+    if (window.lucide) window.lucide.createIcons({attrs:{width:16,height:16}});
+  }
+
+  function render() {
+    const items = filtered();
+    renderKpis(items);
+    renderChart(items);
+    renderRows(items);
+    el.selection.hidden = true;
+  }
+
+  [el.index,el.type,el.window,el.threshold,el.sort].forEach(control => control.addEventListener("change", render));
+  el.livePlan.addEventListener("click", async () => {
+    if (window.openai && window.openai.sendFollowUpMessage) {
+      await window.openai.sendFollowUpMessage({
+        title:"Automatische Aktualisierung einrichten",
+        prompt:"Bitte entwickle den Insider-Transaktionen-Tracker weiter: Richte für die bereits geprüfte BaFin-CSV-Quelle einen regelmäßigen serverseitigen Abruf ein und binde zusätzlich echte S&P-500-Daten aus SEC EDGAR Form 4 an. Dedupliziere Meldungen über ISIN, Person, Geschäftsdatum und Volumen und implementiere persistente Volumen-Alerts. Frage mich nur nach Entscheidungen, die für Hosting oder Benachrichtigungskanäle erforderlich sind."
+      });
+    }
+  });
+  render();
+})();
+</script>
